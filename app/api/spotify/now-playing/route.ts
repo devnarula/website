@@ -34,6 +34,13 @@ async function getAccessToken() {
 }
 
 export async function GET() {
+  if (!process.env.CLIENT_ID || !process.env.CLIENT_SECRET || !process.env.REFRESH_TOKEN) {
+    return NextResponse.json(
+      { error: 'Spotify is not configured (set CLIENT_ID, CLIENT_SECRET, REFRESH_TOKEN)' },
+      { status: 503 }
+    );
+  }
+
   try {
     const token = await getAccessToken();
 
@@ -65,7 +72,8 @@ export async function GET() {
       const data = await r.json();
       const t = data.items?.[0]?.track;
       if (!t) {
-        return NextResponse.json({ error: 'No current or recent track found' }, { status: 204 });
+        // 204 must not have a body; a JSON body makes the Response constructor throw.
+        return new NextResponse(null, { status: 204 });
       }
       return NextResponse.json({
         isPlaying: false,
@@ -86,7 +94,8 @@ export async function GET() {
       url: t.external_urls.spotify,
     });
   } catch (err: any) {
+    // Full details stay in the server log; clients only learn that the upstream call failed.
     console.error('Spotify API error:', err);
-    return NextResponse.json({ error: err.message || String(err) }, { status: 500 });
+    return NextResponse.json({ error: 'Spotify request failed' }, { status: 502 });
   }
 }
