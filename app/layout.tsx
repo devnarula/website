@@ -1,10 +1,24 @@
-import 'katex/dist/katex.min.css';
 import type React from 'react';
-import '@/app/globals.css';
 import type { Metadata } from 'next';
+import { JetBrains_Mono, Newsreader } from 'next/font/google';
+import '@/app/globals.css';
 import { ThemeProvider } from '@/components/theme-provider';
-import Header from '@/components/ui/Header';
-import Footer from '@/components/ui/Footer';
+import { SiteFooter } from '@/components/site/footer';
+import { SiteHeader } from '@/components/site/header';
+
+const serif = Newsreader({
+  subsets: ['latin'],
+  style: ['normal', 'italic'],
+  axes: ['opsz'],
+  variable: '--font-newsreader',
+  display: 'swap',
+});
+
+const mono = JetBrains_Mono({
+  subsets: ['latin'],
+  variable: '--font-code',
+  display: 'swap',
+});
 
 export const metadata: Metadata = {
   title: 'Dev Narula',
@@ -13,12 +27,12 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" suppressHydrationWarning>
-      <body className="bg-background text-foreground flex flex-col min-h-screen">
+    <html lang="en" className={`${serif.variable} ${mono.variable}`} suppressHydrationWarning>
+      <body className="flex min-h-screen flex-col">
         <ThemeProvider attribute="class" defaultTheme="system" enableSystem>
-          <Header />
+          <SiteHeader />
           <main className="flex-1">{children}</main>
-          <Footer />
+          <SiteFooter />
         </ThemeProvider>
       </body>
     </html>

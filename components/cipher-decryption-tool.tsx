@@ -171,7 +171,7 @@ export default function CipherDecryptionTool() {
   }
 
   return (
-    <Card className="w-full max-w-2xl shadow-lg">
+    <Card className="w-full max-w-2xl shadow-none">
       <CardContent className="p-6 md:p-8">
         <Tabs defaultValue="decrypt" value={activeTab} onValueChange={setActiveTab} className="w-full">
           <TabsList className="grid w-full grid-cols-2 mb-6">
@@ -220,18 +220,11 @@ export default function CipherDecryptionTool() {
             {renderKeyInput()}
 
             {activeTab === "decrypt" && (
-              <div className="bg-blue-50 dark:bg-blue-950/20 rounded-lg p-4 border border-blue-200 dark:border-blue-800">
-                <div className="flex items-start space-x-3">
-                  <div className="flex-shrink-0">
-                    <div className="w-2 h-2 bg-blue-500 rounded-full mt-2"></div>
-                  </div>
-                  <div>
-                    <p className="text-sm font-medium text-blue-900 dark:text-blue-100">Smart Decryption</p>
-                    <p className="text-sm text-blue-700 dark:text-blue-200 mt-1">
-                      No key required! My algorithm can automatically try to decrypt the ciphertext (given the text is generated in plaintext English).
-                    </p>
-                  </div>
-                </div>
+              <div className="rounded-r-md border-l-2 border-brand bg-muted/60 px-4 py-3">
+                <p className="text-sm font-medium">Smart Decryption</p>
+                <p className="mt-1 text-sm italic text-muted-foreground">
+                  No key required! My algorithm can automatically try to decrypt the ciphertext (given the text is generated in plaintext English).
+                </p>
               </div>
             )}
 

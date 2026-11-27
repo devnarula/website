@@ -1,24 +1,27 @@
-import type { Metadata } from "next"
-import CipherDecryptionTool from "@/components/cipher-decryption-tool"
+import type { Metadata } from 'next';
+import CipherDecryptionTool from '@/components/cipher-decryption-tool';
+import { PageHeader } from '@/components/site/page-header';
+
+const DESCRIPTION =
+  'Decrypt text encrypted with classical ciphers like Caesar, Vigenère, Substitution, and Affine.';
 
 export const metadata: Metadata = {
-  title: "Cipher Decryption Tool | Dev Narula",
-  description: "Decrypt text encrypted with classical ciphers like Caesar, Vigenère, Substitution, and Affine.",
-}
+  title: 'Cipher Decryption Tool | Dev Narula',
+  description: DESCRIPTION,
+};
 
 export default function CipherToolPage() {
   return (
-    <div className="container max-w-4xl py-8 md:py-12 mx-auto">
-      <div className="mb-8 text-center">
-        <h1 className="text-3xl md:text-4xl font-bold mb-3">Cipher Decryption Tool</h1>
-        <p className="text-lg text-muted-foreground">
-          Decrypt text encrypted with classical ciphers like Caesar, Vigenère, Substitution, and Affine.
-        </p>
-      </div>
-
-      <div className="flex justify-center">
+    <>
+      <PageHeader
+        back={{ href: '/#projects', label: 'Projects' }}
+        eyebrow="Project"
+        title="Cipher Decryption Tool"
+        description={DESCRIPTION}
+      />
+      <div className="mx-auto flex w-full max-w-4xl justify-center px-5 pb-16 sm:px-6">
         <CipherDecryptionTool />
       </div>
-    </div>
-  )
+    </>
+  );
 }

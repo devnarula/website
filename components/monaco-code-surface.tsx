@@ -138,7 +138,7 @@ export default function MonacoCodeSurface({
           contextmenu: true,
           cursorBlinking: "smooth",
           domReadOnly: readOnly,
-          fontFamily: "var(--font-geist-mono), ui-monospace, SFMono-Regular, monospace",
+          fontFamily: "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace",
           fontLigatures: false,
           fontSize: 13,
           formatOnPaste: !readOnly,
