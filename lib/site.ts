@@ -105,6 +105,13 @@ export interface Project {
 
 export const projects: Project[] = [
   {
+    title: 'Java 1.3 Compiler',
+    description:
+      'A compiler for Joos (a subset of Java 1.3) targeting i386, with an in-browser workspace: write code, compile it with joosc, then assemble, link and run it in a real 32-bit Linux VM from a terminal.',
+    href: '/projects/java-compiler',
+    tags: ['Java', 'joosc', 'Compiler'],
+  },
+  {
     title: 'Cipher Decryption Tool',
     description:
       'A tool for decrypting and encrypting text using classical ciphers like Caesar, Vigenère, Substitution, and Affine.',
@@ -116,13 +123,6 @@ export const projects: Project[] = [
     description:
       'Research Project to model and try to optimize cache replacement policies with Gaussian Mixture Models (Expectation-Maximization) and Bayesian Inferrence.',
     tags: ['Microarchitecture', 'C++', 'Cache Policies'],
-  },
-  {
-    title: 'Java 1.3 Compiler',
-    description:
-      'A compiler for Joos (a subset of Java 1.3) targeting i386, with an in-browser workspace: write code, compile it with joosc, then assemble, link and run it in a real 32-bit Linux VM from a terminal.',
-    href: '/projects/java-compiler',
-    tags: ['Java', 'joosc', 'Compiler'],
   },
   {
     title: 'Distributed File Storage',
