@@ -74,6 +74,22 @@
   --brand: oklch(0.55 0.13 40);
   --code-bg: oklch(0.962 0.008 80);
   --code-line-highlight: oklch(0.925 0.012 80);
+  /* Code editor syntax colors (match the blog's Vitesse code blocks). */
+  --syn-keyword: #1e754f;
+  --syn-type: #2e8f82;
+  --syn-string: #b56959;
+  --syn-number: #2f798a;
+  --syn-comment: #a0ada0;
+  --syn-function: #59873a;
+  --syn-atom: #a65e2b;
+  --syn-label: #8c6c3e;
+  /* Terminal: an ink panel in both themes. */
+  --terminal-bg: oklch(0.23 0.01 60);
+  --terminal-fg: oklch(0.9 0.012 85);
+  --terminal-muted: oklch(0.66 0.012 75);
+  --terminal-accent: oklch(0.74 0.12 45);
+  --terminal-error: oklch(0.72 0.15 25);
+  --terminal-success: oklch(0.76 0.11 150);
   --chart-1: oklch(0.646 0.222 41.116);
   --chart-2: oklch(0.6 0.118 184.704);
   --chart-3: oklch(0.398 0.07 227.392);
@@ -102,6 +118,15 @@
   --brand: oklch(0.72 0.12 45);
   --code-bg: oklch(0.215 0.007 65);
   --code-line-highlight: oklch(0.27 0.01 65);
+  --syn-keyword: #4d9375;
+  --syn-type: #5da994;
+  --syn-string: #c98a7d;
+  --syn-number: #4c9a91;
+  --syn-comment: #758575;
+  --syn-function: #80a665;
+  --syn-atom: #d4976c;
+  --syn-label: #bd976a;
+  --terminal-bg: oklch(0.155 0.006 65);
   --chart-1: oklch(0.488 0.243 264.376);
   --chart-2: oklch(0.696 0.17 162.48);
   --chart-3: oklch(0.769 0.188 70.08);
@@ -120,14 +145,18 @@
   ::selection {
     background: color-mix(in oklch, var(--brand) 22%, transparent);
   }
+  /* JetBrains Mono ligatures turn -> into an arrow; code and program output must show what's there. */
+  code,
+  kbd,
+  pre,
+  samp,
+  .font-mono,
+  .cm-scroller {
+    font-variant-ligatures: none;
+  }
 }
 
 @layer components {
-  .monaco-content-inset .monaco-editor .overflow-guard {
-    box-sizing: border-box;
-    padding-inline: 12px;
-  }
-
   /* Dotted leader between a title and a right-aligned date/value. */
   .leader {
     flex: 1;

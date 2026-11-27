@@ -8,7 +8,7 @@ const nextConfig = {
   // let Next treat .mdx as pages/components
   pageExtensions: ['ts', 'tsx', 'mdx'],
   outputFileTracingIncludes: {
-    '/api/java-compiler': ['./bin/**/*'],
+    '/api/java-compiler': ['./bin/joosc', './bin/stdlib/**/*'],
   },
 };
 

@@ -120,7 +120,7 @@ export const projects: Project[] = [
   {
     title: 'Java 1.3 Compiler',
     description:
-      'A Monaco-powered multi-file Java workspace that compiles with joosc and lets you browse generated assembly files in a dedicated explorer view.',
+      'A compiler for Joos (a subset of Java 1.3) targeting i386, with an in-browser workspace: write code, compile it with joosc, and run the generated assembly in an emulator from a terminal.',
     href: '/projects/java-compiler',
     tags: ['Java', 'joosc', 'Compiler'],
   },
