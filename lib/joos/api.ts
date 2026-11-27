@@ -1,6 +1,10 @@
-import type { AsmFile } from './vm';
-
 /** Shared request/response types for POST /api/java-compiler. */
+
+/** A generated assembly file, e.g. output/Main.s. */
+export interface AsmFile {
+  path: string;
+  content: string;
+}
 
 export interface SourceFile {
   name: string;

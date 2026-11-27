@@ -1,0 +1,12 @@
+#!/bin/busybox sh
+# PID 1 of the joos VM: mount filesystems, then serve commands on the serial console.
+/bin/busybox --install -s /bin
+mkdir -p /proc /sys /dev /tmp /mnt
+mount -t proc proc /proc
+mount -t sysfs sysfs /sys
+mount -t devtmpfs devtmpfs /dev
+mount -t tmpfs tmpfs /tmp
+mount -t 9p -o trans=virtio,version=9p2000.L host9p /mnt
+export PATH=/bin:/usr/bin HOME=/tmp
+stty -F /dev/ttyS0 -echo
+exec setsid -c /bin/joos-shell </dev/ttyS0 >/dev/ttyS0 2>&1

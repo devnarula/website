@@ -3,7 +3,7 @@ import { PageHeader } from '@/components/site/page-header';
 import { JoosIdeLoader } from '@/components/joos/joos-ide-loader';
 
 const DESCRIPTION =
-  'Write Joos programs (a subset of Java 1.3), compile them with joosc, my compiler, and run the generated i386 assembly in an emulator in your browser.';
+  'Write Joos programs (a subset of Java 1.3), compile them with joosc, my compiler, and run them in a real 32-bit Linux VM in your browser.';
 
 export const metadata: Metadata = {
   title: 'Java 1.3 Compiler | Dev Narula',
@@ -23,7 +23,7 @@ const NOTES = [
   ['Overloads', 'Argument types must match exactly, so pass (Object) s to equals(Object).'],
   [
     'How it runs',
-    'The server runs joosc and returns the generated NASM; an i386 interpreter in a Web Worker executes it, emulating the write, brk and exit system calls the runtime uses.',
+    'joosc compiles your code on the server. The generated assembly is then assembled with nasm, linked with ld and executed inside a 32-bit Linux VM running in your browser (v86), so nothing you run touches the server.',
   ],
 ];
 

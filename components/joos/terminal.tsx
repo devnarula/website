@@ -19,6 +19,8 @@ interface TerminalProps {
   onCancelInput: (text: string) => void;
   onInterrupt: () => void;
   onClear: () => void;
+  /** Shown next to the title, e.g. the VM's boot progress. */
+  status?: string;
 }
 
 const LINE_STYLES: Record<TerminalLineKind, string> = {
@@ -38,6 +40,7 @@ export function Terminal({
   onCancelInput,
   onInterrupt,
   onClear,
+  status,
 }: TerminalProps) {
   const [input, setInput] = useState('');
   const [historyIndex, setHistoryIndex] = useState<number | null>(null);
@@ -100,6 +103,7 @@ export function Terminal({
       <div className="flex shrink-0 items-center justify-between border-b border-white/10 px-4 py-2">
         <span className="text-[0.7rem] uppercase tracking-[0.16em] text-[var(--terminal-muted)]">
           Terminal
+          {status && <span className="ml-3 normal-case tracking-normal opacity-80">{status}</span>}
         </span>
         <div className="flex items-center gap-3 text-xs text-[var(--terminal-muted)]">
           {busy && (

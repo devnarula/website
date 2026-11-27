@@ -39,3 +39,8 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# joos VM: generated emulator runtime (scripts/copy-v86.mjs) and intermediate guest build outputs
+/public/joos-vm/libv86.mjs
+/public/joos-vm/v86.wasm
+/vm/out/

@@ -3,17 +3,35 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { ChevronRight, Play, Plus, Square, Trash2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { JAVA_FILE_NAME, MAX_FILES, type CompileResponse, type SourceFile } from '@/lib/joos/api';
+import {
+  JAVA_FILE_NAME,
+  MAX_FILES,
+  type AsmFile,
+  type CompileResponse,
+  type SourceFile,
+} from '@/lib/joos/api';
 import { DEFAULT_EXAMPLE, EXAMPLES } from '@/lib/joos/examples';
-import { AsmError, link, type AsmFile, type RunResult } from '@/lib/joos/vm';
-import type { WorkerMessage, WorkerRequest } from '@/lib/joos/vm.worker';
+import { JoosMachine } from '@/lib/joos/machine';
 import { CodeEditor } from './code-editor';
 import { Terminal, type TerminalLine, type TerminalLineKind } from './terminal';
 
 const STORAGE_KEY = 'joos-ide:v1';
-const MAX_STEPS = 500_000_000;
+const MAX_PROGRAM_OUTPUT = 1_000_000;
 const MAX_TERMINAL_OUTPUT = 200_000;
 const RUN_COMMAND = 'joosc *.java && ./main';
+
+/** Shell exit statuses of 128 + N mean the process was killed by signal N. */
+const SIGNAL_NAMES: Record<number, string> = {
+  130: 'interrupted (SIGINT)',
+  134: 'aborted (SIGABRT)',
+  136: 'floating point exception (SIGFPE)',
+  137: 'killed (SIGKILL)',
+  139: 'segmentation fault (SIGSEGV)',
+};
+
+export type VmStatus =
+  | { state: 'off' | 'ready' | 'failed' }
+  | { state: 'booting'; percent: number };
 
 interface Build {
   files: AsmFile[];
@@ -46,15 +64,6 @@ function loadSaved(): Saved {
   return { files: DEFAULT_EXAMPLE.files, active: DEFAULT_EXAMPLE.files[0].name };
 }
 
-const formatCount = (n: number) =>
-  n >= 1e9
-    ? `${(n / 1e9).toFixed(1)}B`
-    : n >= 1e6
-      ? `${(n / 1e6).toFixed(1)}M`
-      : n >= 1e3
-        ? `${(n / 1e3).toFixed(1)}k`
-        : String(n);
-
 const isStdlib = (path: string) => /^output\/java_/.test(path);
 const basename = (path: string) => path.slice(path.lastIndexOf('/') + 1);
 
@@ -66,7 +75,11 @@ export function JoosIde() {
   const [build, setBuild] = useState<Build | null>(null);
   const [busy, setBusy] = useState(false);
   const [lines, setLines] = useState<TerminalLine[]>([
-    { id: 0, kind: 'info', text: 'joosc sandbox: press Run (⌘/Ctrl + Enter) or type `help`.' },
+    {
+      id: 0,
+      kind: 'info',
+      text: 'joosc sandbox: press Run (⌘/Ctrl + Enter) or type `help`. Programs run in a real 32-bit Linux VM in your browser.',
+    },
   ]);
   const [history, setHistory] = useState<string[]>([]);
   const [creating, setCreating] = useState(false);
@@ -130,6 +143,85 @@ export function JoosIde() {
     [flushOutput]
   );
 
+  /* ----------------------------------- VM ----------------------------------- */
+
+  const machine = useRef<Promise<JoosMachine> | null>(null);
+  const [vmStatus, setVmStatus] = useState<VmStatus>({ state: 'off' });
+  const vmReady = useRef(false);
+
+  /** Boots the Linux VM once by restoring its snapshot; later calls reuse it. */
+  const getMachine = useCallback(() => {
+    machine.current ??= (() => {
+      setVmStatus({ state: 'booting', percent: 0 });
+      return JoosMachine.boot((loaded, total) =>
+        setVmStatus({ state: 'booting', percent: total ? Math.round((loaded / total) * 100) : 0 })
+      ).then(
+        (vm) => {
+          vmReady.current = true;
+          setVmStatus({ state: 'ready' });
+          return vm;
+        },
+        (error: unknown) => {
+          machine.current = null;
+          setVmStatus({ state: 'failed' });
+          throw error;
+        }
+      );
+    })();
+    return machine.current;
+  }, []);
+
+  // Start downloading the VM shortly after the workspace appears, so the first Run is quick.
+  useEffect(() => {
+    const timer = window.setTimeout(() => getMachine().catch(() => undefined), 800);
+    return () => {
+      window.clearTimeout(timer);
+      void machine.current?.then((vm) => vm.destroy()).catch(() => undefined);
+    };
+  }, [getMachine]);
+
+  const needMachine = useCallback(async () => {
+    if (!vmReady.current)
+      print('info', 'starting the Linux VM (the first visit downloads about 6 MB)…');
+    try {
+      return await getMachine();
+    } catch (error) {
+      print('error', `vm: ${error instanceof Error ? error.message : String(error)}`);
+      return null;
+    }
+  }, [getMachine, print]);
+
+  /** Runs a command in the guest shell (from the build directory), streaming its output. */
+  const runInVm = useCallback(
+    async (line: string) => {
+      const vm = await needMachine();
+      if (!vm) return { status: 1, ms: 0, outputLimited: false };
+      flushOutput();
+      output.current = { pending: '', entryId: -1, length: 0, truncated: false, frame: 0 };
+      let written = 0;
+      let outputLimited = false;
+      const started = performance.now();
+      interrupt.current = () => vm.interrupt();
+      // `sh -c` so errors read "sh: …" like a normal shell rather than coming from the command loop.
+      const quoted = `'${line.replace(/'/g, `'\\''`)}'`;
+      const status = await vm.run(
+        `cd /tmp/build 2>/dev/null || cd /tmp; sh -c ${quoted}`,
+        (text) => {
+          written += text.length;
+          if (written > MAX_PROGRAM_OUTPUT && !outputLimited) {
+            outputLimited = true;
+            vm.interrupt();
+          }
+          appendOutput(text);
+        }
+      );
+      interrupt.current = null;
+      flushOutput();
+      return { status, ms: Math.round(performance.now() - started), outputLimited };
+    },
+    [appendOutput, flushOutput, needMachine]
+  );
+
   /* -------------------------------- commands ------------------------------- */
 
   const compile = useCallback(
@@ -173,12 +265,25 @@ export function JoosIde() {
         return data.exitCode || 1;
       }
 
-      // Link now so missing symbols show up as a build error, like nasm/ld would report them.
-      try {
-        link([...data.files, data.runtime]);
-      } catch (error) {
-        print('error', `ld: ${error instanceof AsmError ? error.message : String(error)}`);
-        return 1;
+      // Assemble and link with the real nasm and ld inside the VM.
+      const vm = await needMachine();
+      if (!vm) return 1;
+      const started = performance.now();
+      const directory = await vm.writeFiles([
+        ...data.files,
+        { path: 'runtime.s', content: data.runtime.content },
+      ]);
+      let toolOutput = '';
+      interrupt.current = () => vm.interrupt();
+      const status = await vm.run(`joos-build ${directory}`, (text) => (toolOutput += text));
+      interrupt.current = null;
+      if (status !== 0) {
+        if (toolOutput.trim()) print('error', toolOutput.trimEnd());
+        print(
+          'error',
+          status === 130 ? '^C' : `build failed: nasm/ld exited with status ${status}`
+        );
+        return status;
       }
 
       const next: Build = {
@@ -189,111 +294,59 @@ export function JoosIde() {
       // Update the ref now: a chained `./main` runs before React re-renders.
       buildRef.current = next;
       setBuild(next);
-      const kilobytes = data.files.reduce((size, f) => size + f.content.length, 0) / 1024;
+      const seconds = ((performance.now() - started) / 1000).toFixed(1);
       print(
         'success',
-        `compiled ${selected.map((f) => f.name).join(', ')} + stdlib → output/ (${data.files.length} files, ${kilobytes.toFixed(0)} kB) in ${data.durationMs} ms`
+        `compiled ${selected.map((f) => f.name).join(', ')} + stdlib → output/ (${data.files.length} files) in ${data.durationMs} ms, assembled and linked in ${seconds} s`
       );
       return 0;
     },
-    [print]
+    [needMachine, print]
   );
 
-  const reportRun = useCallback(
-    (result: RunResult, elapsedMs: number) => {
-      const messages: Partial<Record<RunResult['status'], string>> = {
-        segfault: `Segmentation fault (core dumped)${result.faultLocation ? ` at ${result.faultLocation}` : ''}`,
-        fpe: 'Floating point exception (core dumped)',
-        'step-limit': `Killed: exceeded ${formatCount(MAX_STEPS)} instructions (infinite loop?)`,
-        'output-limit': 'Killed: printed more than 1 MB of output',
-        'out-of-memory': 'Killed: the heap grew past 256 MB',
-      };
-      const message = messages[result.status];
-      if (message) print('error', message);
-
-      const notes = [`exit ${result.exitCode}`];
-      if (result.status === 'exit' && result.exitCode === 13) notes.push('Joos runtime exception');
-      if (result.exitValue !== undefined && result.exitValue !== result.exitCode) {
-        notes.push(`test() returned ${result.exitValue}`);
-      }
-      notes.push(
-        `${formatCount(result.steps)} instructions`,
-        `${Math.max(1, Math.round(elapsedMs))} ms`
-      );
-      print('status', `[${notes.join(' · ')}]`);
-    },
-    [print]
-  );
-
-  const runProgram = useCallback((): Promise<number> => {
+  const runProgram = useCallback(async (): Promise<number> => {
     const current = buildRef.current;
     if (!current) {
-      print('error', 'sh: ./main: No such file or directory');
+      print('error', 'sh: ./main: not found');
       print('info', 'run `joosc` first, or press Run');
-      return Promise.resolve(127);
+      return 127;
     }
     if (current.snapshot !== snapshotOf(filesRef.current)) {
       print('info', 'note: sources changed since the last joosc; running the previous build');
     }
-
-    flushOutput();
-    output.current = { pending: '', entryId: -1, length: 0, truncated: false, frame: 0 };
-    const decoder = new TextDecoder();
-    const worker = new Worker(new URL('../../lib/joos/vm.worker.ts', import.meta.url));
-
-    return new Promise<number>((resolve) => {
-      const finish = (code: number) => {
-        worker.terminate();
-        interrupt.current = null;
-        resolve(code);
-      };
-      interrupt.current = () => {
-        appendOutput(decoder.decode());
-        print('info', '^C');
-        finish(130);
-      };
-      worker.onmessage = (event: MessageEvent<WorkerMessage>) => {
-        const message = event.data;
-        if (message.type === 'output') {
-          appendOutput(decoder.decode(message.chunk, { stream: true }));
-        } else if (message.type === 'done') {
-          appendOutput(decoder.decode());
-          reportRun(message.result, message.elapsedMs);
-          finish(message.result.exitCode);
-        } else {
-          print('error', `joos-vm: ${message.message}`);
-          finish(1);
-        }
-      };
-      worker.onerror = (event) => {
-        print('error', `joos-vm: ${event.message || 'the emulator crashed'}`);
-        finish(1);
-      };
-      worker.postMessage({
-        files: [...current.files, current.runtime],
-        maxSteps: MAX_STEPS,
-      } satisfies WorkerRequest);
-    });
-  }, [appendOutput, flushOutput, print, reportRun]);
+    const { status, ms, outputLimited } = await runInVm('./main');
+    const notes = [`exit ${status}`];
+    if (outputLimited) notes.push('stopped after 1 MB of output');
+    else if (SIGNAL_NAMES[status]) notes.push(SIGNAL_NAMES[status]);
+    else if (status === 13) notes.push('Joos runtime exception');
+    notes.push(`${ms} ms`);
+    print('status', `[${notes.join(' · ')}]`);
+    return status;
+  }, [print, runInVm]);
 
   const runCommand = useCallback(
-    async (words: string[]): Promise<number> => {
+    async (words: string[], line: string): Promise<number> => {
       const [command, ...args] = words;
       const sources = filesRef.current;
       const outputs = buildRef.current?.files ?? [];
+      const ideFile = (name: string) =>
+        sources.find((f) => f.name === name)?.content ??
+        outputs.find((f) => f.path === name || f.path === `output/${name}`)?.content;
+
       switch (command) {
         case 'help':
           print(
             'info',
             [
-              'joosc [files…]   compile (default: all .java files) with the Joos stdlib',
-              './main           run the last build in the i386 emulator',
-              'ls [output]      list source files, or generated assembly',
-              'cat <file>       print a source or output/*.s file',
+              'joosc [files…]   compile with joosc (on the server), then assemble with nasm and link',
+              '                 with ld inside the Linux VM',
+              './main           run the last build in the VM',
+              'ls, cat          list or print your source and output/*.s files',
               'echo $?          print the last exit status',
               'clear            clear the terminal (Ctrl+L)',
               '',
-              'Chain commands with &&. Ctrl+C stops a running program.',
+              'Anything else runs in the VM’s shell (busybox), e.g. `uname -a`, `nasm -v`, `ls -l`.',
+              'Chain commands with &&. Ctrl+C sends SIGINT to the running program.',
             ].join('\n')
           );
           return 0;
@@ -301,62 +354,40 @@ export function JoosIde() {
           setLines([]);
           return 0;
         case 'echo':
-          print(
-            'output',
-            args
-              .join(' ')
-              .replace(/\$\?/g, String(lastExit.current))
-              .replace(/^["']|["']$/g, '')
-          );
-          return 0;
-        case 'ls': {
-          const target = (args[0] ?? '').replace(/\/$/, '');
-          if (!target || target === '.') {
+          if (args.includes('$?')) {
+            print('output', args.join(' ').replace(/\$\?/g, String(lastExit.current)));
+            return 0;
+          }
+          break;
+        case 'ls':
+          if (!args.length || args[0] === '.') {
             print(
               'output',
               [...sources.map((f) => f.name), ...(outputs.length ? ['output/'] : [])].join('  ')
             );
             return 0;
           }
-          if (target === 'output' && outputs.length) {
+          if (args[0].replace(/\/$/, '') === 'output' && outputs.length) {
             print('output', outputs.map((f) => basename(f.path)).join('  '));
             return 0;
           }
-          print('error', `ls: cannot access '${args[0]}': No such file or directory`);
-          return 2;
-        }
-        case 'cat': {
-          if (!args.length) {
-            print('error', 'cat: missing file operand');
-            return 1;
+          break;
+        case 'cat':
+          if (args.length && args.every((name) => ideFile(name) !== undefined)) {
+            for (const name of args) print('output', ideFile(name)!.replace(/\n$/, ''));
+            return 0;
           }
-          let status = 0;
-          for (const name of args) {
-            const file =
-              sources.find((f) => f.name === name)?.content ??
-              outputs.find((f) => f.path === name || f.path === `output/${name}`)?.content ??
-              (name === 'runtime.s' ? buildRef.current?.runtime.content : undefined);
-            if (file === undefined) {
-              print('error', `cat: ${name}: No such file or directory`);
-              status = 1;
-            } else {
-              print('output', file.replace(/\n$/, ''));
-            }
-          }
-          return status;
-        }
+          break;
         case 'joosc':
           return compile(args);
         case './main':
-        case 'main':
         case 'run':
           return runProgram();
-        default:
-          print('error', `sh: ${command}: command not found (try \`help\`)`);
-          return 127;
       }
+      // Everything else is a real shell command in the guest.
+      return (await runInVm(line)).status;
     },
-    [compile, print, runProgram]
+    [compile, print, runInVm, runProgram]
   );
 
   const runLine = useCallback(
@@ -370,7 +401,7 @@ export function JoosIde() {
         for (const segment of trimmed.split('&&')) {
           const words = segment.trim().split(/\s+/).filter(Boolean);
           if (!words.length) continue;
-          lastExit.current = await runCommand(words);
+          lastExit.current = await runCommand(words, segment.trim());
           if (lastExit.current !== 0) break;
         }
       } finally {
@@ -583,6 +614,15 @@ export function JoosIde() {
           onCancelInput={(text) => print('command', `${text}^C`)}
           onInterrupt={() => interrupt.current?.()}
           onClear={() => setLines([])}
+          status={
+            vmStatus.state === 'booting'
+              ? `Linux VM · loading ${vmStatus.percent}%`
+              : vmStatus.state === 'ready'
+                ? 'Linux VM · ready'
+                : vmStatus.state === 'failed'
+                  ? 'Linux VM · failed to start'
+                  : undefined
+          }
         />
       </div>
     </div>

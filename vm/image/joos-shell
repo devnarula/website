@@ -1,0 +1,9 @@
+#!/bin/sh
+# Reads one command per line from the serial console and runs it.
+# Ctrl+C (SIGINT from the tty) kills the running program; this loop only runs a no-op trap.
+trap 'true' INT
+printf '\033]joos;ready\007'
+while true; do
+  IFS= read -r line || continue
+  eval "$line"
+done

@@ -1,0 +1,21 @@
+#!/bin/sh
+# joos-build DIR: assemble DIR/output/*.s and DIR/runtime.s, then link /tmp/build/main.
+# Objects are cached by content hash, so files that did not change skip nasm next time.
+set -e
+rm -rf /tmp/build
+mkdir -p /tmp/build /tmp/objcache
+cp -r "$1"/. /tmp/build/
+rm -rf "$1"
+cd /tmp/build
+if [ "$(ls /tmp/objcache | wc -l)" -gt 400 ]; then rm -f /tmp/objcache/*; fi
+for f in output/*.s runtime.s; do
+  o="${f%.s}.o"
+  key="/tmp/objcache/$(sha1sum "$f" | cut -d' ' -f1).o"
+  if [ -f "$key" ]; then
+    cp "$key" "$o"
+  else
+    nasm -O1 -f elf "$f" -o "$o"
+    cp "$o" "$key"
+  fi
+done
+ld -m elf_i386 -o main output/*.o runtime.o

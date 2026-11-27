@@ -21,7 +21,7 @@ import {
   type CompileResponse,
   type SourceFile,
 } from '@/lib/joos/api';
-import type { AsmFile } from '@/lib/joos/vm';
+import type { AsmFile } from '@/lib/joos/api';
 
 export const runtime = 'nodejs';
 

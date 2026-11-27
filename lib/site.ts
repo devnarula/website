@@ -120,7 +120,7 @@ export const projects: Project[] = [
   {
     title: 'Java 1.3 Compiler',
     description:
-      'A compiler for Joos (a subset of Java 1.3) targeting i386, with an in-browser workspace: write code, compile it with joosc, and run the generated assembly in an emulator from a terminal.',
+      'A compiler for Joos (a subset of Java 1.3) targeting i386, with an in-browser workspace: write code, compile it with joosc, then assemble, link and run it in a real 32-bit Linux VM from a terminal.',
     href: '/projects/java-compiler',
     tags: ['Java', 'joosc', 'Compiler'],
   },
